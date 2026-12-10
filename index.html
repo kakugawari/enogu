@@ -2,41 +2,70 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>アプリの雛形</title>
-<meta name="description" content="ビルドなしで動くアプリの雛形">
-<meta name="theme-color" content="#151a2e">
-<!-- ホーム画面に追加して開いたとき、時計や電池の帯の下まで画面を描く。
-     無いと iOS は帯の下からページを始め、帯を theme-color の板で塗る (画面のいちばん上が別の色になる)。
-     上の安全域は styles.css の env(safe-area-inset-top) で空けてある。
-     iOS は追加したときの設定を覚えているので、前に追加したアイコンは作り直さないと変わらない -->
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-title" content="まぜまぜ">
+<meta name="theme-color" content="#e9e7e2">
+<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>えのぐまぜまぜ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+<header>
+  <div class="seg"><button id="mFree" class="on">じゆうに まぜる</button><button id="mOdai">おだい</button></div>
+  <div id="eq"></div>
+  <div id="ch">
+    <div class="tg"><span class="dot" id="tgDot"></span><div><small>おだい</small><b id="tgName"></b></div></div>
+    <span class="arrow">›</span>
+    <div class="tg"><span class="dot" id="nowDot"></span><div><small>いまの いろ</small><b id="nowName">—</b></div></div>
+  </div>
+  <div class="meter" id="closeM"><span>ちかさ</span><i><b id="closeBar"></b></i><span class="p" id="closeP">0%</span></div>
+  <div class="meter"><span>まざりぐあい</span><i><b id="bar"></b></i><span class="p" id="pct">0%</span></div>
+</header>
+<main id="stage">
+  <canvas id="paper"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="paint"></canvas>
+  <div id="knives"></div>
+  <div id="name"></div>
+  <div id="hint">ゆびで まぜまぜ</div>
+  <div id="toast"></div>
+</main>
+<div id="tubes"></div>
+<nav id="navF">
+  <button id="bRand"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/></svg>ランダム</button>
+  <button id="bNum"><svg viewBox="0 0 24 24"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="12" r="3"/><circle cx="12" cy="7" r="3"/></svg><span id="numL">3しょく</span></button>
+  <button id="bShape"><svg viewBox="0 0 24 24" id="shapeIco"></svg><span id="shapeL">まる</span></button>
+  <button id="bAgain"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/></svg>もういちど</button>
+  <button class="bSnd"><svg viewBox="0 0 24 24"><path d="M5 9h3l4-4v14l-4-4H5z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>おと</button>
+</nav>
+<nav id="navC">
+  <button id="bNext"><svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>つぎのおだい</button>
+  <button id="bClear"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/></svg>やりなおし</button>
+  <button id="bDone" class="main">できた!</button>
+  <button class="bSnd"><svg viewBox="0 0 24 24"><path d="M5 9h3l4-4v14l-4-4H5z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>おと</button>
+</nav>
 
-<div id="app">
-  <header id="topbar">
-    <h1 class="title">アプリの雛形</h1>
-    <div class="topbar-actions">
-      <button type="button" id="btnAction" class="btn btn-primary">ためす</button>
-    </div>
-  </header>
+<div class="sheet" id="sheet"><div class="panel">
+  <div class="ph"><h2 id="sheetT">いろをえらぶ</h2><button id="bClose">とじる</button></div>
+  <div id="grid"></div>
+  <label class="custom"><input type="color" id="cpick" value="#3a7bd5">じぶんで いろを つくる</label>
+</div></div>
+<div class="sheet" id="result"><div class="panel">
+  <div class="cmp"><div><span class="dot" id="rT"></span>おだい</div><div><span class="dot" id="rY"></span>あなた</div></div>
+  <div class="score" id="rScore"></div>
+  <div class="stars" id="rStars"></div>
+  <p class="msg" id="rMsg"></p>
+  <div class="rc"><b>あなたの レシピ</b><span id="rMine"></span></div>
+  <div class="rc"><b>こたえの れい</b><span id="rAns"></span></div>
+  <div class="btns"><button id="rRetry">もういちど</button><button id="rNext" class="main">つぎのおだい</button></div>
+</div></div>
 
-  <main id="stage">
-    <p class="lead">ここにアプリを作る。</p>
-    <p class="result" id="result">—</p>
-    <p class="note">
-      ロジックは <code>src/core.js</code> に、画面は <code>src/app.js</code> に書く。<br>
-      <code>npm test</code> でロジックを、<code>npm run test:ui</code> で画面を確かめる。
-    </p>
-  </main>
-</div>
-
-<script src="./core.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
