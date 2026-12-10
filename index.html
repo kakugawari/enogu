@@ -17,10 +17,10 @@
 </head>
 <body>
 <header>
-  <div class="seg"><button id="mFree" class="on">じゆうに まぜる</button><button id="mOdai">おだい</button></div>
+  <div class="seg"><button id="mFree" class="on">じゆうに まぜる</button><button id="mOdai">おだい</button><button id="mDaily">きょうの いろ</button></div>
   <div id="eq"></div>
   <div id="ch">
-    <div class="tg"><span class="dot" id="tgDot"></span><div><small>おだい</small><b id="tgName"></b></div></div>
+    <div class="tg"><span class="dot" id="tgDot"></span><div><small id="tgSmall">おだい</small><b id="tgName"></b></div></div>
     <span class="arrow">›</span>
     <div class="tg"><span class="dot" id="nowDot"></span><div><small>いまの いろ</small><b id="nowName">—</b></div></div>
   </div>
@@ -35,6 +35,7 @@
   <div id="name"></div>
   <div id="hint">ゆびで まぜまぜ</div>
   <div id="toast"></div>
+  <button id="bSave"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7" r="1.2" fill="currentColor"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor"/></svg>パレットに いれる</button>
 </main>
 <div id="tubes"></div>
 <nav id="navF">
@@ -45,7 +46,8 @@
   <button class="bSnd"><svg viewBox="0 0 24 24"><path d="M5 9h3l4-4v14l-4-4H5z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>おと</button>
 </nav>
 <nav id="navC">
-  <button id="bNext"><svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>つぎのおだい</button>
+  <button id="bBook"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M9 8h6"/></svg>おだい帳</button>
+  <button id="bNext"><svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>つぎへ</button>
   <button id="bClear"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/></svg>やりなおし</button>
   <button id="bDone" class="main">できた!</button>
   <button class="bSnd"><svg viewBox="0 0 24 24"><path d="M5 9h3l4-4v14l-4-4H5z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>おと</button>
@@ -56,11 +58,18 @@
   <div id="grid"></div>
   <label class="custom"><input type="color" id="cpick" value="#3a7bd5">じぶんで いろを つくる</label>
 </div></div>
+<div class="sheet" id="book"><div class="panel">
+  <div class="ph"><h2>おだい帳 <small id="bookSum"></small></h2><button id="bBookClose">とじる</button></div>
+  <div class="seg" id="lvSeg"><button data-lv="e">やさしい</button><button data-lv="n">ふつう</button><button data-lv="h">むずかしい</button></div>
+  <p class="lvNote">やさしい 4ほん・ふつう 6ほん・むずかしい 8ほん (ちかさは ひみつ)</p>
+  <div id="bookList"></div>
+</div></div>
 <div class="sheet" id="result"><div class="panel">
   <div class="cmp"><div><span class="dot" id="rT"></span>おだい</div><div><span class="dot" id="rY"></span>あなた</div></div>
   <div class="score" id="rScore"></div>
   <div class="stars" id="rStars"></div>
   <p class="msg" id="rMsg"></p>
+  <p class="extra" id="rExtra"></p>
   <div class="rc"><b>あなたの レシピ</b><span id="rMine"></span></div>
   <div class="rc"><b>こたえの れい</b><span id="rAns"></span></div>
   <div class="btns"><button id="rRetry">もういちど</button><button id="rNext" class="main">つぎのおだい</button></div>
