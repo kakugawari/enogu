@@ -130,21 +130,50 @@ async function run() {
     ok(/^#[0-9a-f]{6}$/i.test(bar.theme), `帯の色 (theme-color) が決めてある (${bar.theme})`);
 
     // ------------------------------------------------ ここにアプリごとの確認を足す
-    section('アプリの操作');
-    if (!(await phone.locator('#btnAction').count())) {
-      skip('雛形のボタンが無い (アーティファクトから取り込んだ)。アプリに合わせた確認をここに書く');
-    } else {
-    await phone.locator('#btnAction').tap();
-    await phone.waitForTimeout(120);
-    const after = await phone.evaluate(() => ({
-      count: window.__app.state().count,
-      shown: document.getElementById('result').textContent
-    }));
-    ok(after.count === 1 && after.shown !== '—', `ボタンを押すと結果が出る (${after.shown})`);
-
-    // 押した直後に表示が飛ばないか (CSS アニメーションの上書き事故よけ)
-    const jump = await measureJump(phone, '#result', 'document.getElementById("btnAction").click()');
-    ok(jump < 12, `押した直後に表示が飛ばない (最大ずれ ${jump}px)`);
+    section('えのぐまぜまぜ (iPhone 16 Plus の幅 430pt)');
+    {
+      const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      const p = await ctx.newPage();
+      p.on('pageerror', (e) => errors.push('430pt: ' + e.message));
+      await p.goto(URL, { waitUntil: 'load' });
+      await p.waitForFunction(() => window.__app && window.__app.ready(), null, { timeout: 8000 });
+      // 安全域 (上 59・下 34) を入れても、ボードと下の道具が画面に収まる
+      const fit = await p.evaluate(() => { document.body.style.paddingTop = '59px'; document.body.style.paddingBottom = '34px';
+        const r = (q) => document.querySelector(q).getBoundingClientRect(), nav = r('#navF'), st = r('#stage');
+        const o = { nav: Math.round(nav.bottom), stage: Math.round(st.height), w: Math.round(st.width), top: Math.round(r('header').top) };
+        document.body.style.paddingTop = ''; document.body.style.paddingBottom = ''; return o; });
+      ok(fit.nav <= 932 - 34 && fit.stage > 300 && fit.top >= 59, `安全域を入れても 下の道具まで 収まる (道具の下 ${fit.nav}・ボード ${fit.w}x${fit.stage})`);
+      await p.waitForTimeout(400);
+      // 指で なぞると まざりぐあい が あがる
+      const st = await p.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      const m0 = await p.evaluate(() => window.__app.mix());
+      await p.mouse.move(st.x + st.w * .3, st.y + st.h * .35); await p.mouse.down();
+      for (let k = 0; k < 6; k++) for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 2; await p.mouse.move(st.x + st.w * (.5 + .25 * Math.cos(a)), st.y + st.h * (.5 + .22 * Math.sin(a))); }
+      await p.mouse.up(); await p.waitForTimeout(700);
+      const m1 = await p.evaluate(() => window.__app.mix());
+      ok(m1 > m0, `ゆびで なぞると まざりぐあい が あがる (${m0}% → ${m1}%)`);
+      // おだい: えらぶと 目あての いろが 出て、「できた!」で 点数が 出る
+      await p.locator('#mOdai').tap(); await p.waitForTimeout(600);
+      const o0 = await p.evaluate(() => ({ odai: document.body.classList.contains('odai'), name: document.getElementById('tgName').textContent, done: getComputedStyle(document.getElementById('bDone')).display !== 'none' }));
+      ok(o0.odai && o0.name.length > 0 && o0.done, `「おだい」で 目あての いろ (${o0.name}) と「できた!」が 出る`);
+      // 何も のせずに「できた!」を押すと、のせてと 言われる
+      await p.locator('#bDone').tap(); await p.waitForTimeout(300);
+      ok(await p.evaluate(() => /のせて/.test(document.getElementById('toast').textContent) && !document.getElementById('result').classList.contains('open')), '何も のせずに「できた!」を 押すと「えのぐを のせてね」');
+      await p.locator('.tube').first().tap(); await p.waitForTimeout(400);
+      await p.locator('#bDone').tap(); await p.waitForTimeout(600);
+      const o1 = await p.evaluate(() => ({ open: document.getElementById('result').classList.contains('open'), score: document.getElementById('rScore').textContent }));
+      ok(o1.open && o1.score.length > 0, `「できた!」で 結果が 出る (${o1.score})`);
+      await p.locator('#rNext').tap(); await p.waitForTimeout(400);
+      ok(await p.evaluate(() => !document.getElementById('result').classList.contains('open')), '「つぎのおだい」で 結果が とじる');
+      // 開き直すと えらんだ あそびかた を おぼえている
+      await p.reload({ waitUntil: 'load' }); await p.waitForTimeout(800);
+      ok(await p.evaluate(() => window.__app.S().mode === 'odai' && document.body.classList.contains('odai')), '開き直しても「おだい」のまま');
+      // 広告と見なされる名前を class / id に使わない (ちいさなゆうしゃ で 十字キーの下が消えた)
+      const bad = await p.evaluate(() => { const re = /^(ad|ads|adv|advert|advertisement|banner|sponsor|promo|popup)$/i, hit = [];
+        document.querySelectorAll('*').forEach((e) => [...e.classList, e.id].forEach((n) => { if (n && re.test(n)) hit.push(n); })); return hit; });
+      ok(bad.length === 0, `広告と見なされる名前を使っていない (${JSON.stringify(bad)})`);
+      await p.screenshot({ path: path.join(require('node:os').tmpdir(), 'enogu-430.png') }).catch(() => {});
+      await ctx.close();
     }
 
     // ------------------------------------------------ 明るい画面・暗い画面
