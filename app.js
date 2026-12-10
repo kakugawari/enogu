@@ -28,8 +28,11 @@ const SHAPES=[['maru','まる'],['heart','ハート'],['dia','ダイヤ'],['mix'
 const ICO={heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',maru:'<circle cx="12" cy="12" r="7.5"/>',
  dia:'<path d="M7 5h10l4 5-9 10L3 10z"/><path d="M3 10h18"/>',mix:'<circle cx="8" cy="9" r="4"/><path d="M14 13h7l-3.5 7z"/>'};
 
-let S={mode:'free',n:3,shape:'maru',sound:true,slots:[[...PIG[10]],[...PIG[7]],[...PIG[26]],[...PIG[18]]],layout:null,odai:0,best:{}};
+let S={mode:'free',n:3,shape:'maru',sound:true,slots:[[...PIG[10]],[...PIG[7]],[...PIG[26]],[...PIG[18]]],layout:null,odai:0,best:{},lv:'n',daily:{},palette:[]};
 try{const o=JSON.parse(localStorage.getItem('enogu-maze2')||'null');if(o)S=Object.assign(S,o)}catch(e){}
+// 前の版の記録には 新しい欄が無い。足りない物だけ足す (落とし穴の表「初期値は、保存があっても足す」)
+if(!['e','n','h'].includes(S.lv))S.lv='n';if(!S.daily||typeof S.daily!=='object')S.daily={};if(!Array.isArray(S.palette))S.palette=[];if(!S.best)S.best={};
+if(!['free','odai','daily'].includes(S.mode))S.mode='free';
 const save=()=>{try{localStorage.setItem('enogu-maze2',JSON.stringify(S))}catch(e){}};
 
 /* ---------- 色の計算(2定数 Kubelka-Munk) ---------- */
@@ -371,7 +374,7 @@ let mixVal=0,mixPc=0;
 function updateMeters(pc){if(!pc)mixPc=0;$('#bar').style.width=pc+'%';$('#pct').textContent=pc+'%'}
 setInterval(()=>{
   if(!GW)return;
-  if(S.mode==='odai')updateOdaiLive();
+  if(S.mode!=='free')updateOdaiLive();
   if(!std0)return;const m=measure();
   mixVal=std0<.02?1:Math.max(0,Math.min(1,1-m.std/std0));
   const pc=Math.min(100,Math.round(mixVal/.9*100));mixPc=pc;updateMeters(pc);
@@ -379,6 +382,7 @@ setInterval(()=>{
 },450);
 function showRes(){
   const el=$('#res');if(!el)return;
+  $('#bSave').classList.toggle('on',revealed);
   if(revealed){const h=totalHex()||'#cccccc';el.classList.add('on');el.querySelector('.dot').style.background=h;el.querySelector('.lab').textContent=colorName(h);
     $('#name').textContent=colorName(h)+'  '+h.toUpperCase();$('#name').style.opacity=1}
   else{el.classList.remove('on');el.querySelector('.dot').style.background='transparent';el.querySelector('.lab').textContent='';$('#name').style.opacity=0}
@@ -403,8 +407,12 @@ function renderEq(){
 let editing=0;
 function openSheet(i){
   editing=i;$('#sheetT').textContent=(i+1)+'ばんめの いろ';
-  $('#grid').innerHTML=PIG.map((p,k)=>`<button class="pg${p[2]===S.slots[i][2]?' sel':''}" data-k="${k}"><span class="dot" style="background:${p[2]}"></span><span>${p[0]}<small>${p[1]}</small></span></button>`).join('');
-  $('#grid').querySelectorAll('.pg').forEach(b=>b.onclick=()=>{setSlot([...PIG[+b.dataset.k]])});
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const mine=S.palette.length?'<h3 class="gh">じぶんの いろ</h3>'+S.palette.map((p,k)=>`<div class="pgw"><button class="pg mine${p.h===S.slots[i][2]?' sel':''}" data-m="${k}"><span class="dot" style="background:${p.h}"></span><span>${esc(p.n)}</span></button><button class="del" data-d="${k}" aria-label="けす">×</button></div>`).join('')+'<h3 class="gh">えのぐ</h3>':'';
+  $('#grid').innerHTML=mine+PIG.map((p,k)=>`<button class="pg${p[2]===S.slots[i][2]?' sel':''}" data-k="${k}"><span class="dot" style="background:${p[2]}"></span><span>${p[0]}<small>${p[1]}</small></span></button>`).join('');
+  $('#grid').querySelectorAll('.pg[data-k]').forEach(b=>b.onclick=()=>{setSlot([...PIG[+b.dataset.k]])});
+  $('#grid').querySelectorAll('.pg[data-m]').forEach(b=>b.onclick=()=>{const p=S.palette[+b.dataset.m];setSlot([p.n,'Mine',p.h])});
+  $('#grid').querySelectorAll('.del').forEach(b=>b.onclick=()=>{S.palette.splice(+b.dataset.d,1);save();toast('けしたよ');openSheet(i)});
   $('#cpick').value=S.slots[i][2];$('#sheet').classList.add('open');
 }
 function setSlot(p){S.slots[editing]=p;$('#sheet').classList.remove('open');place(false,true)}
@@ -421,16 +429,65 @@ $$('.bSnd').forEach(b=>b.onclick=()=>{S.sound=!S.sound;save();renderEq();if(mast
 
 /* ---------- おだいモード ---------- */
 let OD={tubes:[],counts:{},target:'#888888'};
-function startOdai(idx){
-  S.odai=idx;save();
-  const [name,rec]=ODAI[idx],need=rec.map(r=>r[0]),pool=DISTRACT.filter(i=>!need.includes(i)).sort(()=>Math.random()-.5);
-  const set=[...need];if(!set.includes(0))set.push(0);
-  while(set.length<6)set.push(pool.shift());
-  OD={tubes:set.sort(()=>Math.random()-.5),counts:{},target:recipeHex(rec),drops:0};
-  $('#tgDot').style.background=OD.target;$('#tgName').textContent=name;
+// むずかしさの段: やさしい = 絵の具が少ない / ふつう / むずかしい = 絵の具が多く、ちかさが できたまで かくれる
+// どの段も 答えの絵の具は 必ず 入れるので、どれも 解ける
+const LV={e:['やさしい',4],n:['ふつう',6],h:['むずかしい',8]};
+const bestKey=(name,lv=S.lv)=>lv==='n'?name:name+'@'+lv;
+const starOf=sc=>sc>=95?3:sc>=85?2:sc>=70?1:0;
+function makeTubes(rec,n,rnd){
+  const sh=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const set=rec.map(r=>r[0]);if(!set.includes(0))set.push(0);
+  // まぎらわしい絵の具は 入っていない物から えらぶ (前は しろを 足したあとで しろが もう1本 まざることがあった)
+  const pool=sh(DISTRACT.filter(i=>!set.includes(i)));
+  while(set.length<n&&pool.length)set.push(pool.shift());
+  return sh(set);
+}
+function startRound(name,rec,tubes,label){
+  OD={tubes,counts:{},target:recipeHex(rec),drops:0,rec,name};
+  $('#tgDot').style.background=OD.target;$('#tgName').textContent=name;$('#tgSmall').textContent=label;
   clearBoard();renderTubes();updateOdaiLive();
   $('#hint').textContent='えのぐを えらんで のせよう';$('#hint').style.opacity=1;
 }
+function startOdai(idx){
+  S.odai=idx;save();
+  const [name,rec]=ODAI[idx];
+  startRound(name,rec,makeTubes(rec,LV[S.lv][1],Math.random),S.lv==='n'?'おだい':'おだい・'+LV[S.lv][0]);
+}
+/* ---------- 今日の一色 ---------- */
+const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function seedRng(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);
+  return()=>{h=h+0x6D2B79F5|0;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+// 日付から レシピを決める (答えから作るので 必ず 作れる)。明るすぎ・暗すぎ・絵の具 1 本と ほぼ同じ色は 引きなおす
+function dailyRecipe(day){
+  const r=seedRng('enogu-'+day);
+  for(let t=0;t<300;t++){
+    const k=r()<.55?2:3,pick=[];while(pick.length<k){const i=2+Math.floor(r()*28);if(!pick.includes(i))pick.push(i)}
+    const rec=pick.map(i=>[i,1+Math.floor(r()*3)]);if(r()<.5)rec.push([0,1+Math.floor(r()*3)]);
+    const h=recipeHex(rec),L=lab(h)[0];
+    if(L<28||L>88||PIG.some(p=>closeness(h,p[2])>=80))continue;
+    return rec;
+  }
+  return ODAI[0][1];
+}
+function startDaily(){
+  const day=dayKey(),rec=dailyRecipe(day),[,m,d]=day.split('-');
+  startRound('きょうの いろ',rec,makeTubes(rec,6,seedRng('tubes-'+day)),(+m)+'がつ'+(+d)+'にち');OD.day=day;
+}
+function dailyStreak(){let n=0;const d=new Date();if(!(S.daily[dayKey(d)]?.st>=1))d.setDate(d.getDate()-1);
+  while(S.daily[dayKey(d)]?.st>=1){n++;d.setDate(d.getDate()-1)}return n}
+/* ---------- おだい帳 ---------- */
+function openBook(){
+  const tot=ODAI.reduce((a,[n])=>a+starOf(S.best[bestKey(n)]||0),0);
+  $('#lvSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.lv===S.lv));
+  $('#bookSum').textContent=`★ ${tot} / ${ODAI.length*3}`;
+  $('#bookList').innerHTML=ODAI.map(([n,rec],k)=>{const sc=S.best[bestKey(n)],st=starOf(sc||0);
+    return `<button class="bk${k===S.odai?' sel':''}" data-k="${k}"><span class="dot" style="background:${recipeHex(rec)}"></span><b>${n}</b><span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3-st)}</i></span><small>${sc==null?'まだ':sc+'%'}</small></button>`}).join('');
+  $('#bookList').querySelectorAll('.bk').forEach(b=>b.onclick=()=>{$('#book').classList.remove('open');startOdai(+b.dataset.k)});
+  $('#book').classList.add('open');
+}
+$('#lvSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(S.lv===b.dataset.lv)return;S.lv=b.dataset.lv;save();openBook();startOdai(S.odai)});
+$('#bBook').onclick=()=>{initAudio();openBook()};
+$('#bBookClose').onclick=()=>$('#book').classList.remove('open');
 function renderTubes(){
   $('#tubes').innerHTML=OD.tubes.map(i=>`<button class="tube" data-i="${i}"><em>${OD.counts[i]||''}</em><span class="dot" style="background:${PIG[i][2]}"></span><span>${PIG[i][0]}</span></button>`).join('');
   $$('.tube').forEach(b=>b.onclick=()=>dropDab(+b.dataset.i));
@@ -450,20 +507,29 @@ function dropDab(i){
 }
 function updateOdaiLive(){
   const h=totalHex(),d=$('#nowDot');
-  const hide=h&&OD.drops>1&&mixPc<60;d.classList.toggle('q',!!hide);d.textContent=hide?'?':'';
+  const hide=h&&OD.drops>1&&mixPc<60;
+  const blind=S.mode==='odai'&&S.lv==='h'; // むずかしい: ちかさは できた まで かくすd.classList.toggle('q',!!hide);d.textContent=hide?'?':'';
   if(hide){d.style.background='transparent';d.classList.remove('has');$('#nowName').textContent='まぜると わかる';$('#closeBar').style.width='0';$('#closeP').textContent='?';return}
   if(!h){d.style.background='transparent';d.classList.remove('has');$('#nowName').textContent='—';$('#closeBar').style.width='0';$('#closeP').textContent='0%';return}
   const c=closeness(h,OD.target);
   d.style.background=h;d.classList.add('has');$('#nowName').textContent=colorName(h);
-  $('#closeBar').style.width=c+'%';$('#closeP').textContent=c+'%';
+  $('#closeBar').style.width=blind?'0':c+'%';$('#closeP').textContent=blind?'?':c+'%';
 }
 const recipeText=list=>list.map(([i,u])=>`${PIG[i][0]} ×${u}`).join(' ＋ ');
 $('#bDone').onclick=()=>{
   initAudio();const h=totalHex();
   if(!h){toast('えのぐを のせてね');return}
   if(OD.drops>1&&mixPc<80){toast('もっと まぜてね');return}
-  const sc=closeness(h,OD.target),st=sc>=95?3:sc>=85?2:sc>=70?1:0,[name,rec]=ODAI[S.odai];
-  S.best[name]=Math.max(S.best[name]||0,sc);save();
+  const sc=closeness(h,OD.target),st=starOf(sc),rec=OD.rec,ans=rec.reduce((a,r)=>a+r[1],0);let extra;
+  if(S.mode==='daily'){
+    const o=S.daily[OD.day],better=!o||sc>o.sc||(sc===o.sc&&OD.drops<o.drops);
+    if(better)S.daily[OD.day]={sc,drops:OD.drops,st};save();const b=S.daily[OD.day];
+    extra=`${OD.drops}てき で つくった (こたえの れいは ${ans}てき)<br>きょうの さいこう ${b.sc}%・${b.drops}てき`+(dailyStreak()?`・れんぞく ${dailyStreak()}にち`:'');
+  }else{
+    const k=bestKey(OD.name),prev=S.best[k];S.best[k]=Math.max(prev||0,sc);save();
+    extra=`${LV[S.lv][0]} の さいこう ${S.best[k]}%`+(prev!=null&&sc>prev?' (こうしん!)':'');
+  }
+  $('#rExtra').innerHTML=extra;
   $('#rT').style.background=OD.target;$('#rY').style.background=h;
   $('#rScore').innerHTML=sc+'<small>%</small>';
   $('#rStars').innerHTML='★'.repeat(st)+'<i>'+'★'.repeat(3-st)+'</i>';
@@ -472,19 +538,30 @@ $('#bDone').onclick=()=>{
   $('#rAns').textContent=recipeText(rec);
   $('#result').classList.add('open');if(st>=2)chime();
 };
-$('#rRetry').onclick=()=>{$('#result').classList.remove('open');startOdai(S.odai)};
+const restart=()=>S.mode==='daily'?startDaily():startOdai(S.odai);
+$('#rRetry').onclick=()=>{$('#result').classList.remove('open');restart()};
 const nextOdai=()=>{let n;do n=Math.random()*ODAI.length|0;while(n===S.odai&&ODAI.length>1);startOdai(n)};
-$('#rNext').onclick=()=>{$('#result').classList.remove('open');nextOdai()};
+$('#rNext').onclick=()=>{$('#result').classList.remove('open');if(S.mode==='daily')setMode('odai');else nextOdai()};
 $('#bNext').onclick=()=>{initAudio();nextOdai()};
-$('#bClear').onclick=()=>{initAudio();startOdai(S.odai)};
+$('#bClear').onclick=()=>{initAudio();restart()};
 
+function modeUI(m){
+  document.body.classList.toggle('odai',m!=='free');document.body.classList.toggle('daily',m==='daily');
+  $('#mFree').classList.toggle('on',m==='free');$('#mOdai').classList.toggle('on',m==='odai');$('#mDaily').classList.toggle('on',m==='daily');
+  $('#rNext').textContent=m==='daily'?'おだいで あそぶ':'つぎのおだい';
+}
+function startMode(){if(S.mode==='odai')startOdai(S.odai||0);else if(S.mode==='daily')startDaily();else place(false,true)}
 function setMode(m){
-  S.mode=m;save();document.body.classList.toggle('odai',m==='odai');
-  $('#mFree').classList.toggle('on',m==='free');$('#mOdai').classList.toggle('on',m==='odai');
-  requestAnimationFrame(()=>{setup();if(m==='odai')startOdai(S.odai||0);else{$('#hint').textContent='ゆびで まぜまぜ';$('#hint').style.opacity=1;place(false,true)}});
+  S.mode=m;save();modeUI(m);
+  requestAnimationFrame(()=>{setup();if(m!=='free')startMode();else{$('#hint').textContent='ゆびで まぜまぜ';$('#hint').style.opacity=1;place(false,true)}});
 }
 $('#mFree').onclick=()=>{if(S.mode!=='free')setMode('free')};
 $('#mOdai').onclick=()=>{if(S.mode!=='odai')setMode('odai')};
+$('#mDaily').onclick=()=>{if(S.mode!=='daily')setMode('daily')};
+// パレットに いれる (じゆうモードで できた色に 名前を つけて のこす)
+$('#bSave').onclick=()=>{const h=totalHex();if(!h)return;
+  let n=prompt('いろの なまえ',colorName(h));if(n==null)return;n=n.trim().slice(0,12)||colorName(h);
+  S.palette=[{n,h},...S.palette.filter(p=>p.h!==h)].slice(0,24);save();toast('パレットに いれたよ');};
 
 /* ---------- おと ---------- */
 let AC,master,noise,wetG,wetBP,sqG,sqBP;
@@ -537,11 +614,11 @@ function audioFrame(){
 
 /* ---------- ループ ---------- */
 function frame(){render();audioFrame();act=0;dist=0;requestAnimationFrame(frame)}
-new ResizeObserver(()=>{const w=stage.getBoundingClientRect().width;if(GW&&Math.abs(w-lastW)>2){setup();if(S.mode==='odai')startOdai(S.odai);else place(false,true)}}).observe(stage);
+new ResizeObserver(()=>{const w=stage.getBoundingClientRect().width;if(GW&&Math.abs(w-lastW)>2){setup();startMode()}}).observe(stage);
 renderEq();
-document.body.classList.toggle('odai',S.mode==='odai');$('#mFree').classList.toggle('on',S.mode==='free');$('#mOdai').classList.toggle('on',S.mode==='odai');
+modeUI(S.mode);
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-requestAnimationFrame(()=>{setup();if(S.mode==='odai')startOdai(S.odai||0);else place(false,true);frame()});
+requestAnimationFrame(()=>{setup();startMode();frame()});
 // テストから中をのぞく入口
-window.__app={S:()=>S,grid:()=>({GW,GH,cell}),mix:()=>mixPc,total:()=>totalHex(),ready:()=>!!A&&A.length>0};
+window.__app={S:()=>S,OD:()=>OD,startOdai,dailyRecipe,recipeHex,closeness,lab,dayKey,ODAI,PIG,grid:()=>({GW,GH,cell}),mix:()=>mixPc,total:()=>totalHex(),ready:()=>!!A&&A.length>0};
 }

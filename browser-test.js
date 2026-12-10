@@ -168,6 +168,79 @@ async function run() {
       // 開き直すと えらんだ あそびかた を おぼえている
       await p.reload({ waitUntil: 'load' }); await p.waitForTimeout(800);
       ok(await p.evaluate(() => window.__app.S().mode === 'odai' && document.body.classList.contains('odai')), '開き直しても「おだい」のまま');
+      await p.waitForFunction(() => window.__app && window.__app.ready(), null, { timeout: 8000 }); await p.waitForTimeout(300);
+
+      // ---- おだい帳: 17 だい ならび、さっきの 点数が のっている。押すと その おだいが はじまる
+      await p.locator('#bBook').tap(); await p.waitForTimeout(300);
+      const bk = await p.evaluate(() => ({ open: document.getElementById('book').classList.contains('open'), n: document.querySelectorAll('.bk').length,
+        done: [...document.querySelectorAll('.bk small')].filter((e) => e.textContent !== 'まだ').length }));
+      ok(bk.open && bk.n === 17 && bk.done >= 1, `おだい帳に 17 だい ならび、あそんだ おだいの 点数が のる (${JSON.stringify(bk)})`);
+      await p.locator('.bk').nth(4).tap(); await p.waitForTimeout(300);
+      ok(await p.evaluate(() => !document.getElementById('book').classList.contains('open') && document.getElementById('tgName').textContent === window.__app.ODAI[4][0]),
+        'おだい帳で えらぶと その おだいが はじまる');
+
+      // ---- むずかしさ: 絵の具の数が かわり、どの段でも 答えの 絵の具は ぜんぶ 入っている (解ける)
+      const lvOk = await p.evaluate(() => { const a = window.__app, S = a.S(), keep = S.lv, bad = [], n = {};
+        for (const lv of ['e', 'n', 'h']) { S.lv = lv; for (let k = 0; k < a.ODAI.length; k++) for (let t = 0; t < 5; t++) { a.startOdai(k);
+          const tb = a.OD().tubes; n[lv] = tb.length; if (!a.ODAI[k][1].every(([i]) => tb.includes(i)) || new Set(tb).size !== tb.length) bad.push(lv + k); } }
+        S.lv = keep; a.startOdai(4); return { bad, n }; });
+      ok(lvOk.bad.length === 0 && lvOk.n.e === 4 && lvOk.n.n === 6 && lvOk.n.h === 8,
+        `やさしい 4本・ふつう 6本・むずかしい 8本で、どの おだいも 答えの 絵の具が そろう (17 だい x 5 回 x 3 段。${JSON.stringify(lvOk)})`);
+      await p.locator('#bBook').tap(); await p.waitForTimeout(200);
+      await p.locator('#lvSeg [data-lv="h"]').tap(); await p.waitForTimeout(200); await p.locator('#bBookClose').tap(); await p.waitForTimeout(200);
+      await p.locator('.tube').first().tap(); await p.waitForTimeout(700);
+      const hd = await p.evaluate(() => ({ tubes: document.querySelectorAll('.tube').length, close: document.getElementById('closeP').textContent, lab: document.getElementById('tgSmall').textContent }));
+      ok(hd.tubes === 8 && hd.close === '?' && /むずかしい/.test(hd.lab), `むずかしい は 8 本で、ちかさは できた まで ひみつ (${JSON.stringify(hd)})`);
+      await p.locator('#bDone').tap(); await p.waitForTimeout(500);
+      const hb = await p.evaluate(() => { const a = window.__app, n = a.ODAI[4][0]; return { h: a.S().best[n + '@h'], extra: document.getElementById('rExtra').textContent }; });
+      ok(hb.h != null && /むずかしい/.test(hb.extra), `むずかしい の 点数は 段ごとに のこる (${JSON.stringify(hb)})`);
+      await p.locator('#rRetry').tap(); await p.waitForTimeout(300);
+      await p.evaluate(() => { window.__app.S().lv = 'n'; });
+
+      // ---- 今日の一色: 日付で きまった 色。開き直しても 同じ 色・同じ 絵の具の ならび
+      await p.locator('#mDaily').tap(); await p.waitForTimeout(600);
+      const d0 = await p.evaluate(() => { const a = window.__app, od = a.OD(); return { mode: a.S().mode, t: od.target, want: a.recipeHex(a.dailyRecipe(a.dayKey())), tubes: od.tubes.join(),
+        book: getComputedStyle(document.getElementById('bBook')).display, name: getComputedStyle(document.getElementById('name')).display }; });
+      ok(d0.mode === 'daily' && d0.t === d0.want && d0.book === 'none', `「きょうの いろ」で 日付の 色が おだいに なる (${d0.t})`);
+      ok(d0.name === 'none', `じゆうモードの 色の名前は、おだい・きょうのいろ では 出さない (${d0.name})`);
+      await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => window.__app && window.__app.ready()); await p.waitForTimeout(500);
+      const d1 = await p.evaluate(() => ({ mode: window.__app.S().mode, t: window.__app.OD().target, tubes: window.__app.OD().tubes.join() }));
+      ok(d1.mode === 'daily' && d1.t === d0.t && d1.tubes === d0.tubes, '開き直しても 今日の色と 絵の具の ならびは 同じ');
+      const yr = await p.evaluate(() => { const a = window.__app, d = new Date(2026, 0, 1), bad = [], seen = new Set(); let need = 0;
+        for (let i = 0; i < 365; i++) { const k = a.dayKey(d), rec = a.dailyRecipe(k), h = a.recipeHex(rec), L = a.lab(h)[0];
+          if (rec === a.ODAI[0][1] || L < 28 || L > 88 || a.PIG.some((q) => a.closeness(h, q[2]) >= 80)) bad.push(k); seen.add(h); need = Math.max(need, rec.reduce((s, r) => s + r[1], 0)); d.setDate(d.getDate() + 1); }
+        return { bad: bad.length, kinds: seen.size, need }; });
+      ok(yr.bad === 0 && yr.kinds >= 300 && yr.need <= 16, `1 年ぶんの 今日の色が どれも 作れて (16 てき以内)、明るすぎ・暗すぎ・絵の具そのまま が 無い (${JSON.stringify(yr)})`);
+      await p.locator('.tube').first().tap(); await p.waitForTimeout(400);
+      await p.locator('#bDone').tap(); await p.waitForTimeout(500);
+      const dr = await p.evaluate(() => ({ rec: window.__app.S().daily[window.__app.dayKey()], extra: document.getElementById('rExtra').textContent, next: document.getElementById('rNext').textContent }));
+      ok(dr.rec && dr.rec.drops === 1 && /1てき/.test(dr.extra) && /おだい/.test(dr.next), `今日の色は 点数と てき数が きろく される (${JSON.stringify(dr.rec)})`);
+      await p.locator('#rNext').tap(); await p.waitForTimeout(500);
+      ok(await p.evaluate(() => window.__app.S().mode === 'odai'), '今日の色の あと「おだいで あそぶ」で おだいへ');
+
+      // ---- パレット: じゆうモードで できた色を 名前つきで のこし、色えらびで つかえる・けせる
+      await p.locator('#mFree').tap(); await p.waitForTimeout(600);
+      ok(await p.evaluate(() => getComputedStyle(document.getElementById('bSave')).display === 'none'), 'まだ 色を 見ていない ときは「パレットに いれる」を 出さない');
+      await p.locator('#res').tap(); await p.waitForTimeout(300);
+      p.once('dialog', (d) => d.accept('ゆうやけ'));
+      await p.locator('#bSave').tap(); await p.waitForTimeout(300);
+      const pal = await p.evaluate(() => ({ pal: window.__app.S().palette, h: window.__app.total() }));
+      ok(pal.pal.length === 1 && pal.pal[0].n === 'ゆうやけ' && pal.pal[0].h === pal.h, `できた色を 名前つきで パレットに のこす (${JSON.stringify(pal.pal)})`);
+      await p.locator('.slot[data-i="1"]').tap(); await p.waitForTimeout(300);
+      await p.locator('.pg.mine').first().tap(); await p.waitForTimeout(400);
+      ok(await p.evaluate(() => { const s = window.__app.S(); return s.slots[1][0] === 'ゆうやけ' && s.slots[1][2] === s.palette[0].h; }), 'のこした色を 絵の具として えらべる');
+      await p.locator('.slot[data-i="1"]').tap(); await p.waitForTimeout(300);
+      await p.locator('.del').first().tap(); await p.waitForTimeout(300);
+      ok(await p.evaluate(() => window.__app.S().palette.length === 0 && !document.querySelector('.pg.mine')), 'のこした色は × で けせる');
+      await p.locator('#bClose').tap();
+
+      // ---- 前の版の きろく (新しい欄が 無い) で 開いても こわれない
+      await p.evaluate(() => localStorage.setItem('enogu-maze2', JSON.stringify({ mode: 'odai', n: 3, shape: 'maru', sound: true, odai: 1, best: { みどり: 91 } })));
+      await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => window.__app && window.__app.ready()); await p.waitForTimeout(400);
+      await p.locator('#bBook').tap(); await p.waitForTimeout(300);
+      const old = await p.evaluate(() => { const s = window.__app.S(); return { lv: s.lv, pal: Array.isArray(s.palette), daily: typeof s.daily, mid: document.querySelectorAll('.bk small')[1].textContent }; });
+      ok(old.lv === 'n' && old.pal && old.daily === 'object' && old.mid === '91%', `前の版の きろくで 開いても、新しい欄が 足され、点数が のこる (${JSON.stringify(old)})`);
+      await p.locator('#bBookClose').tap();
       // 広告と見なされる名前を class / id に使わない (ちいさなゆうしゃ で 十字キーの下が消えた)
       const bad = await p.evaluate(() => { const re = /^(ad|ads|adv|advert|advertisement|banner|sponsor|promo|popup)$/i, hit = [];
         document.querySelectorAll('*').forEach((e) => [...e.classList, e.id].forEach((n) => { if (n && re.test(n)) hit.push(n); })); return hit; });
